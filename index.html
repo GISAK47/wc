@@ -149,12 +149,12 @@ const SK = "wc2026_v4";
 const API_URL = "https://raw.githubusercontent.com/openfootball/worldcup.json/master/2026/worldcup.json";
 const API_WC = "https://api.wc2026api.com/matches";
 let state = {
-players: Array.from({length:20},(_,i)=>({id:i+1,name:\`Người chơi ${i+1}\`,balance:0})),
-matches: \[\],
+players: Array.from({length:20},(_,i)=>({id:i+1,name:`Người chơi ${i+1}`,balance:0})),
+matches: [],
 bets: {}, // {matchId: {playerId: "home"|"away"}}
-openMatches: \[\], // matchIds open for betting
-settledMatches: \[\],
-history: \[\],
+openMatches: [], // matchIds open for betting
+settledMatches: [],
+history: [],
 apiStatus: "loading" // loading | ok | error | none
 };
 let isAdmin = false;
@@ -186,7 +186,7 @@ if (d.history) state.history = d.history;
 // API
 // ============================================================
 const FLAG = {"Mexico":"🇲🇽","South Africa":"🇿🇦","South Korea":"🇰🇷","Czech Republic":"🇨🇿","Canada":"🇨🇦","Bosnia & Herzegovina":"🇧🇦","Qatar":"🇶🇦","Switzerland":"🇨🇭","Brazil":"🇧🇷","Morocco":"🇲🇦","Haiti":"🇭🇹","Scotland":"🏴󠁧󠁢󠁳󠁣󠁴󠁿","USA":"🇺🇸","Paraguay":"🇵🇾","Australia":"🇦🇺","Turkey":"🇹🇷","Germany":"🇩🇪","Curaçao":"🏳️","Ivory Coast":"🇨🇮","Ecuador":"🇪🇨","Netherlands":"🇳🇱","Japan":"🇯🇵","Sweden":"🇸🇪","Tunisia":"🇹🇳","Belgium":"🇧🇪","Egypt":"🇪🇬","Iran":"🇮🇷","New Zealand":"🇳🇿","Spain":"🇪🇸","Cape Verde":"🇨🇻","Saudi Arabia":"🇸🇦","Uruguay":"🇺🇾","France":"🇫🇷","Senegal":"🇸🇳","Iraq":"🇮🇶","Norway":"🇳🇴","Argentina":"🇦🇷","Algeria":"🇩🇿","Austria":"🇦🇹","Jordan":"🇯🇴","Portugal":"🇵🇹","DR Congo":"🇨🇩","Uzbekistan":"🇺🇿","Colombia":"🇨🇴","England":"🏴󠁧󠁢󠁥󠁮󠁧󠁿","Croatia":"🇭🇷","Ghana":"🇬🇭","Panama":"🇵🇦"};
-function flag(t){return FLAG\[t\]||"🏳️"}
+function flag(t){return FLAG[t]||"🏳️"}
 async function fetchMatches() {
 state.apiStatus = "loading";
 renderAll();
@@ -194,8 +194,8 @@ try {
 const res = await fetch(API_URL);
 if (!res.ok) throw new Error("HTTP " + res.status);
 const data = await res.json();
-// openfootball format: {name, matches:\[{round,date,time,team1,team2,group,ground,score:{ft:\[h,a\]}}\]}
-const arr = data.matches || \[\];
+// openfootball format: {name, matches:[{round,date,time,team1,team2,group,ground,score:{ft:[h,a]}}]}
+const arr = data.matches || [];
 const converted = arr.map((m, i) => ({
 id: "api_" + i,
 homeTeam: m.team1 || "",
@@ -204,11 +204,11 @@ date: m.date || "",
 time: (m.time || "").replace(/\\s?UTC.*/, ""),
 group: m.group || m.round || "",
 ground: m.ground || "",
-score: m.score && m.score.ft ? {home: m.score.ft\[0\], away: m.score.ft\[1\]} : null
+score: m.score && m.score.ft ? {home: m.score.ft[0], away: m.score.ft[1]} : null
 })).filter(m => m.homeTeam && m.awayTeam);
 // Merge: keep any existing manual matches, update API matches
 const manualMatches = state.matches.filter(m => !String(m.id).startsWith("api_"));
-state.matches = \[...converted, ...manualMatches\];
+state.matches = [...converted, ...manualMatches];
 state.apiStatus = "ok";
 showToast("✅ Tải " + converted.length + " trận từ API thành công!", "ok");
 save();
@@ -223,7 +223,7 @@ renderAll();
 showToast("⚠️ Không kết nối được API — dùng dữ liệu offline", "warn");
 }
 }
-const FALLBACK_MATCHES = \[
+const FALLBACK_MATCHES = [
 {id:"f1",homeTeam:"Mexico",awayTeam:"South Africa",date:"2026-06-11",time:"13:00",group:"Group A",ground:"Mexico City",score:{home:2,away:0}},
 {id:"f2",homeTeam:"South Korea",awayTeam:"Czech Republic",date:"2026-06-11",time:"20:00",group:"Group A",ground:"Guadalajara",score:null},
 {id:"f3",homeTeam:"Canada",awayTeam:"Bosnia & Herzegovina",date:"2026-06-12",time:"18:00",group:"Group B",ground:"Toronto",score:null},
@@ -234,43 +234,43 @@ const FALLBACK_MATCHES = \[
 {id:"f8",homeTeam:"Spain",awayTeam:"Cape Verde",date:"2026-06-16",time:"21:00",group:"Group H",ground:"Atlanta",score:null},
 {id:"f9",homeTeam:"Germany",awayTeam:"Ivory Coast",date:"2026-06-17",time:"18:00",group:"Group E",ground:"Philadelphia",score:null},
 {id:"f10",homeTeam:"England",awayTeam:"Croatia",date:"2026-06-18",time:"21:00",group:"Group L",ground:"New York",score:null},
-\];
+];
 // ============================================================
 // LOGIC
 // ============================================================
 function getAutoSide(matchId, playerId) {
 const match = state.matches.find(m => m.id == matchId);
 if (!match) return null;
-const mb = state.bets\[matchId\] || {};
+const mb = state.bets[matchId] || {};
 const n = state.players.length;
 const homeCnt = Object.values(mb).filter(v=>v==="home").length;
 const awayCnt = Object.values(mb).filter(v=>v==="away").length;
 const picked = homeCnt + awayCnt;
 const remaining = n - picked;
 const maxPerSide = Math.ceil(n / 2);
-if (homeCnt >= maxPerSide) return {side:"away",forced:true,reason:\`Phe ${match.homeTeam} đã đủ — bạn vào ${match.awayTeam}\`};
-if (awayCnt >= maxPerSide) return {side:"home",forced:true,reason:\`Phe ${match.awayTeam} đã đủ — bạn vào ${match.homeTeam}\`};
+if (homeCnt >= maxPerSide) return {side:"away",forced:true,reason:`Phe ${match.homeTeam} đã đủ — bạn vào ${match.awayTeam}`};
+if (awayCnt >= maxPerSide) return {side:"home",forced:true,reason:`Phe ${match.awayTeam} đã đủ — bạn vào ${match.homeTeam}`};
 if (remaining === 1) {
 const side = homeCnt <= awayCnt ? "home" : "away";
 const team = side === "home" ? match.homeTeam : match.awayTeam;
-return {side, forced:true, reason:\`Người cuối — tự động vào phe ít hơn (${team})\`};
+return {side, forced:true, reason:`Người cuối — tự động vào phe ít hơn (${team})`};
 }
 return {side:null, forced:false, reason:null};
 }
 function pickTeam(matchId, playerId, chosen) {
-const mb = state.bets\[matchId\] || {};
-if (mb\[playerId\]) return;
+const mb = state.bets[matchId] || {};
+if (mb[playerId]) return;
 const auto = getAutoSide(matchId, playerId);
 const side = (auto && auto.forced) ? auto.side : chosen;
 if (!side) return;
-if (!state.bets\[matchId\]) state.bets\[matchId\] = {};
-state.bets\[matchId\]\[playerId\] = side;
+if (!state.bets[matchId]) state.bets[matchId] = {};
+state.bets[matchId][playerId] = side;
 const match = state.matches.find(m => m.id == matchId);
 const pname = state.players.find(p=>p.id==playerId)?.name || "?";
 const team = side === "home" ? match.homeTeam : match.awayTeam;
-if (auto && auto.forced) showToast(\`${pname} → ${flag(team)} ${team} (${auto.reason})\`, "info");
-delete (pickingAs\[matchId\] || {})\[playerId\];
-pickingAs\[matchId\] = {};
+if (auto && auto.forced) showToast(`${pname} → ${flag(team)} ${team} (${auto.reason})`, "info");
+delete (pickingAs[matchId] || {})[playerId];
+pickingAs[matchId] = {};
 save();
 renderMatches();
 updateHeader();
@@ -279,10 +279,10 @@ function settleMatch(matchId, result) {
 if (!isAdmin) return;
 if (state.settledMatches.includes(matchId)) { showToast("Trận này đã thanh toán!", "err"); return; }
 const match = state.matches.find(m => m.id == matchId);
-const mb = state.bets\[matchId\] || {};
+const mb = state.bets[matchId] || {};
 if (!Object.keys(mb).length) { showToast("Chưa ai đặt cược!", "err"); return; }
-const changes = state.players.filter(p=>mb\[p.id\]).map(p => {
-const pick = mb\[p.id\];
+const changes = state.players.filter(p=>mb[p.id]).map(p => {
+const pick = mb[p.id];
 const delta = result==="draw" ? -AMOUNT : (pick===result ? AMOUNT : -AMOUNT);
 return {playerId:p.id, playerName:p.name, pick, delta};
 });
@@ -323,11 +323,11 @@ document.getElementById("admin-btn").textContent = isAdmin ? "Admin ✓" : "🔐
 }
 function switchTab(t) {
 currentTab = t;
-\["matches","players","history"\].forEach(x => {
+["matches","players","history"].forEach(x => {
 document.getElementById("tab-"+x).style.display = x===t ? "" : "none";
 });
 document.querySelectorAll(".tab").forEach((el,i) => {
-el.className = "tab" + (\["matches","players","history"\]\[i\]===t ? " active" : "");
+el.className = "tab" + (["matches","players","history"][i]===t ? " active" : "");
 });
 renderAll();
 }
@@ -337,21 +337,21 @@ const el = document.getElementById("tab-matches");
 let html = "";
 // API status bar
 const statusMap = {
-loading: \`<span class="api-status api-loading"><span class="spinner"></span>Đang tải lịch từ API...</span>\`,
-ok: \`<span class="api-status api-ok">✅ Lịch từ API (${state.matches.length} trận)</span>\`,
-error: \`<span class="api-status api-err">⚠️ API lỗi — dùng data offline</span>\`,
+loading: `<span class="api-status api-loading"><span class="spinner"></span>Đang tải lịch từ API...</span>`,
+ok: `<span class="api-status api-ok">✅ Lịch từ API (${state.matches.length} trận)</span>`,
+error: `<span class="api-status api-err">⚠️ API lỗi — dùng data offline</span>`,
 none: ""
 };
-html += \`<div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-<div>${statusMap\[state.apiStatus\]||""}</div>
+html += `<div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+<div>${statusMap[state.apiStatus]||""}</div>
 <div style="display:flex;gap:6px">
 <button class="btn-secondary" onclick="fetchMatches()">🔄 Refresh API</button>
-${isAdmin ? \`<button class="btn-secondary" onclick="toggleAddForm()">+ Thêm trận</button>\` : ""}
+${isAdmin ? `<button class="btn-secondary" onclick="toggleAddForm()">+ Thêm trận</button>` : ""}
 </div>
-</div>\`;
+</div>`;
 // Add form
 if (isAdmin) {
-html += \`<div id="add-match-form" class="add-form" style="display:none">
+html += `<div id="add-match-form" class="add-form" style="display:none">
 <div style="font-size:13px;font-weight:700;color:#4fc3f7;margin-bottom:10px">Thêm trận thủ công</div>
 <div class="grid2">
 <input id="nm-home" placeholder="Đội nhà"/>
@@ -360,16 +360,16 @@ html += \`<div id="add-match-form" class="add-form" style="display:none">
 <input id="nm-time" type="time" value="20:00"/>
 </div>
 <button class="btn-primary" onclick="addMatch()">Thêm trận</button>
-</div>\`;
+</div>`;
 }
 // Matches
 state.matches.forEach(match => {
-const mb = state.bets\[match.id\] || {};
+const mb = state.bets[match.id] || {};
 const settled = state.settledMatches.includes(match.id);
 const isOpen = state.openMatches.includes(match.id);
 const isExpanded = expandedMatch == match.id;
-const homePickers = state.players.filter(p => mb\[p.id\]==="home");
-const awayPickers = state.players.filter(p => mb\[p.id\]==="away");
+const homePickers = state.players.filter(p => mb[p.id]==="home");
+const awayPickers = state.players.filter(p => mb[p.id]==="away");
 const totalPicked = homePickers.length + awayPickers.length;
 const remaining = state.players.length - totalPicked;
 const diff = Math.abs(homePickers.length - awayPickers.length);
@@ -378,17 +378,17 @@ let cardClass = "card";
 if (settled) cardClass += " settled";
 else if (isOpen && isExpanded) cardClass += " open-card";
 let statusBadge = settled
-? \`<span class="badge done">✓ Đã xong</span>\`
+? `<span class="badge done">✓ Đã xong</span>`
 : isOpen
-? \`<span class="badge open">🟢 Nhận cược</span>\`
-: \`<span class="badge locked">🔒 Chưa mở</span>\`;
+? `<span class="badge open">🟢 Nhận cược</span>`
+: `<span class="badge locked">🔒 Chưa mở</span>`;
 let adminToggle = (isAdmin && !settled)
-? \`<button style="background:${isOpen?"#3a1010":"#0a2a1a"};border:1px solid ${isOpen?"#7a2020":"#2a6a2a"};color:${isOpen?"#f87171":"#4ade80"};padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer" onclick="event.stopPropagation();adminToggleOpen('${match.id}')">${isOpen?"🔒 Khóa":"🔓 Mở"}</button>\`
+? `<button style="background:${isOpen?"#3a1010":"#0a2a1a"};border:1px solid ${isOpen?"#7a2020":"#2a6a2a"};color:${isOpen?"#f87171":"#4ade80"};padding:3px 8px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer" onclick="event.stopPropagation();adminToggleOpen('${match.id}')">${isOpen?"🔒 Khóa":"🔓 Mở"}</button>`
 : "";
-let scoreStr = match.score ? \`${match.score.home}–${match.score.away}\` : "VS";
-let countStr = totalPicked>0 ? \`${homePickers.length}v${awayPickers.length}${imbal?" ⚠️":""}\` : \`0/${state.players.length}\`;
-html += \`<div class="${cardClass}" id="match-${match.id}">
-<div class="match-header ${(isOpen&&!settled)?"":"locked"}" onclick="${(isOpen&&!settled)?\`toggleExpand('${match.id}')\`:""}">
+let scoreStr = match.score ? `${match.score.home}–${match.score.away}` : "VS";
+let countStr = totalPicked>0 ? `${homePickers.length}v${awayPickers.length}${imbal?" ⚠️":""}` : `0/${state.players.length}`;
+html += `<div class="${cardClass}" id="match-${match.id}">
+<div class="match-header ${(isOpen&&!settled)?"":"locked"}" onclick="${(isOpen&&!settled)?`toggleExpand('${match.id}')`:""}">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
 <span style="font-size:10px;color:#4a7aaa">📅 ${match.date}${match.time?" • "+match.time:""}${match.group?" • "+match.group:""}</span>
 <div style="display:flex;gap:6px;align-items:center">${statusBadge}${adminToggle}</div>
@@ -406,56 +406,56 @@ html += \`<div class="${cardClass}" id="match-${match.id}">
 <div class="team-count">${awayPickers.length} người</div>
 </div>
 </div>
-</div>\`;
+</div>`;
 if (isOpen && !settled && isExpanded) {
 const pct_h = state.players.length ? homePickers.length/state.players.length*100 : 0;
 const pct_a = state.players.length ? awayPickers.length/state.players.length*100 : 0;
-html += \`<div class="pick-panel">
+html += `<div class="pick-panel">
 <div class="prog-labels"><span>${homePickers.length} phe ${match.homeTeam}</span><span>${totalPicked}/${state.players.length} đã chọn</span><span>${awayPickers.length} phe ${match.awayTeam}</span></div>
 <div class="progress-bar"><div class="prog-home" style="width:${pct_h}%"></div><div class="prog-away" style="width:${pct_a}%"></div></div>
-${totalPicked>0 ? \`<div class="${imbal?"balance-bar balance-warn":"balance-bar balance-ok"}" style="margin-top:8px">${imbal?\`⚠️ Chênh ${diff} người — nên cân bằng lại\`:\`✅ Cân bằng: ${homePickers.length} vs ${awayPickers.length}\`}</div>\` : ""}
-<div class="section-label" style="margin-top:12px">CHỌN ĐỘI</div>\`;
+${totalPicked>0 ? `<div class="${imbal?"balance-bar balance-warn":"balance-bar balance-ok"}" style="margin-top:8px">${imbal?`⚠️ Chênh ${diff} người — nên cân bằng lại`:`✅ Cân bằng: ${homePickers.length} vs ${awayPickers.length}`}</div>` : ""}
+<div class="section-label" style="margin-top:12px">CHỌN ĐỘI</div>`;
 state.players.forEach(p => {
-const picked = mb\[p.id\];
-const isPicking = (pickingAs\[match.id\]||{}).pid == p.id;
+const picked = mb[p.id];
+const isPicking = (pickingAs[match.id]||{}).pid == p.id;
 const auto = !picked ? getAutoSide(match.id, p.id) : null;
 let inner = "";
 if (picked) {
 const team = picked==="home" ? match.homeTeam : match.awayTeam;
-inner = \`<div class="picked-label"><span style="font-size:16px">${flag(team)}</span><span style="color:${picked==="home"?"#7bc8ff":"#f87171"}">${team}</span><span style="color:#4ade80;font-size:14px">✓</span></div>\`;
+inner = `<div class="picked-label"><span style="font-size:16px">${flag(team)}</span><span style="color:${picked==="home"?"#7bc8ff":"#f87171"}">${team}</span><span style="color:#4ade80;font-size:14px">✓</span></div>`;
 } else if (auto && auto.forced) {
 const team = auto.side==="home" ? match.homeTeam : match.awayTeam;
-inner = \`<button class="pick-btn forced" onclick="pickTeam('${match.id}',${p.id},'${auto.side}')">${flag(team)} Vào ${team} →</button>\`;
+inner = `<button class="pick-btn forced" onclick="pickTeam('${match.id}',${p.id},'${auto.side}')">${flag(team)} Vào ${team} →</button>`;
 } else if (isPicking) {
-inner = \`<button class="pick-btn home" onclick="pickTeam('${match.id}',${p.id},'home')">${flag(match.homeTeam)} ${match.homeTeam}</button>
+inner = `<button class="pick-btn home" onclick="pickTeam('${match.id}',${p.id},'home')">${flag(match.homeTeam)} ${match.homeTeam}</button>
 <button class="pick-btn away" onclick="pickTeam('${match.id}',${p.id},'away')">${flag(match.awayTeam)} ${match.awayTeam}</button>
-<button class="pick-btn cancel" onclick="cancelPicking('${match.id}')">✕</button>\`;
+<button class="pick-btn cancel" onclick="cancelPicking('${match.id}')">✕</button>`;
 } else {
-inner = \`<button class="pick-btn neutral" onclick="startPicking('${match.id}',${p.id})">Chọn đội</button>\`;
+inner = `<button class="pick-btn neutral" onclick="startPicking('${match.id}',${p.id})">Chọn đội</button>`;
 }
 let rowClass = "player-row";
 if (picked==="home") rowClass += " picked-home";
 else if (picked==="away") rowClass += " picked-away";
 else if (isPicking) rowClass += " picking";
-html += \`<div class="${rowClass}"><span class="player-name">${p.name}</span>${inner}</div>\`;
+html += `<div class="${rowClass}"><span class="player-name">${p.name}</span>${inner}</div>`;
 });
-html += \`</div>\`; // end player list
+html += `</div>`; // end player list
 if (isAdmin) {
-html += \`<div style="padding:0 14px 14px">
+html += `<div style="padding:0 14px 14px">
 <div class="section-label">ADMIN — NHẬP KẾT QUẢ</div>
 <div class="settle-grid">
 <button class="settle-btn home-win" onclick="settleMatch('${match.id}','home')">${flag(match.homeTeam)}<br/>${match.homeTeam}<br/>thắng</button>
 <button class="settle-btn draw" onclick="settleMatch('${match.id}','draw')">🤝<br/>Hòa</button>
 <button class="settle-btn away-win" onclick="settleMatch('${match.id}','away')">${flag(match.awayTeam)}<br/>${match.awayTeam}<br/>thắng</button>
 </div>
-</div>\`;
+</div>`;
 }
-html += \`</div>\`; // end pick-panel wrapper
+html += `</div>`; // end pick-panel wrapper
 }
-html += \`</div>\`; // end card
+html += `</div>`; // end card
 });
 if (!state.matches.length && state.apiStatus !== "loading") {
-html += \`<div style="text-align:center;padding:40px;color:#3a5a7a">Chưa có trận nào. Bấm Refresh API hoặc Admin → Thêm trận.</div>\`;
+html += `<div style="text-align:center;padding:40px;color:#3a5a7a">Chưa có trận nào. Bấm Refresh API hoặc Admin → Thêm trận.</div>`;
 }
 el.innerHTML = html;
 }
@@ -469,11 +469,11 @@ const f = document.getElementById("add-match-form");
 if (f) f.style.display = f.style.display==="none" ? "" : "none";
 }
 function startPicking(matchId, playerId) {
-pickingAs\[matchId\] = {pid: playerId};
+pickingAs[matchId] = {pid: playerId};
 renderMatches();
 }
 function cancelPicking(matchId) {
-delete pickingAs\[matchId\];
+delete pickingAs[matchId];
 renderMatches();
 }
 function adminToggleOpen(matchId) {
@@ -496,10 +496,10 @@ showToast("Đã thêm trận!");
 }
 // ---- PLAYERS ----
 function renderPlayers() {
-const sorted = \[...state.players\].sort((a,b)=>b.balance-a.balance);
-let html = \`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+const sorted = [...state.players].sort((a,b)=>b.balance-a.balance);
+let html = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
 <div style="font-size:12px;color:#4a7aaa">Bấm tên để đổi • 📊 thống kê</div>
-${isAdmin?\`<button class="btn-secondary" onclick="showPlayerCountEditor()">⚙️ ${state.players.length} người</button>\`:""}
+${isAdmin?`<button class="btn-secondary" onclick="showPlayerCountEditor()">⚙️ ${state.players.length} người</button>`:""}
 </div>
 <div id="player-count-editor" style="display:none" class="add-form">
 <div style="font-size:13px;font-weight:700;color:#4fc3f7;margin-bottom:8px">Số người chơi</div>
@@ -508,28 +508,28 @@ ${isAdmin?\`<button class="btn-secondary" onclick="showPlayerCountEditor()">⚙�
 <button class="btn-primary" onclick="applyPlayerCount()">Áp dụng</button>
 </div>
 </div>
-<div style="background:#0d1e38;border-radius:14px;overflow:hidden;border:1px solid #162238">\`;
+<div style="background:#0d1e38;border-radius:14px;overflow:hidden;border:1px solid #162238">`;
 sorted.forEach((p,idx) => {
 const s = computeStats(p.id);
-const medals = \["🥇","🥈","🥉"\];
-const rankIcon = idx < 3 && p.balance !== 0 ? medals\[idx\] : (idx+1);
-const col = idx<3&&p.balance!==0?\["#ffd700","#c0c0c0","#cd7f32"\]\[idx\]:"#2a4a6a";
-html += \`<div class="lb-row">
+const medals = ["🥇","🥈","🥉"];
+const rankIcon = idx < 3 && p.balance !== 0 ? medals[idx] : (idx+1);
+const col = idx<3&&p.balance!==0?["#ffd700","#c0c0c0","#cd7f32"][idx]:"#2a4a6a";
+html += `<div class="lb-row">
 <div style="width:22px;text-align:center;font-size:13px;font-weight:700;color:${col}">${rankIcon}</div>
 <div style="flex:1;min-width:0">
 <div style="font-size:13px;font-weight:500;color:#ccddf0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" onclick="editPlayerName(${p.id},'${escHtml(p.name)}')">${escHtml(p.name)}</div>
-${s.total>0?\`<div style="font-size:10px;color:#3a5a7a"><span style="color:#4ade80">${s.wins}W</span> <span style="color:#fbbf24">${s.draws}D</span> <span style="color:#f87171">${s.losses}L</span> • ${s.total} trận</div>\`:""}
+${s.total>0?`<div style="font-size:10px;color:#3a5a7a"><span style="color:#4ade80">${s.wins}W</span> <span style="color:#fbbf24">${s.draws}D</span> <span style="color:#f87171">${s.losses}L</span> • ${s.total} trận</div>`:""}
 </div>
 <button style="background:none;border:none;cursor:pointer;font-size:15px;padding:2px 4px" onclick="showStats(${p.id})">📊</button>
 <div style="font-size:13px;font-weight:700;min-width:78px;text-align:right;color:${p.balance>0?"#4ade80":p.balance<0?"#f87171":"#3a5a7a"}">${fmtVND(p.balance)}</div>
-</div>\`;
+</div>`;
 });
-html += \`</div>
+html += `</div>
 <div class="rule-box">
 🏆 Thắng: <span style="color:#4ade80;font-weight:600">+10.000đ</span>
 💸 Thua: <span style="color:#f87171;font-weight:600">-10.000đ</span>
 🤝 Hòa: <span style="color:#fbbf24;font-weight:600">-10.000đ</span> (cả 2 phe đóng quỹ)
-</div>\`;
+</div>`;
 document.getElementById("tab-players").innerHTML = html;
 }
 function showPlayerCountEditor() {
@@ -541,11 +541,11 @@ const n = Math.max(2, Math.min(50, parseInt(document.getElementById("pc-input").
 if (n < state.players.length) state.players = state.players.slice(0,n);
 else {
 for (let i = state.players.length; i < n; i++) {
-state.players.push({id: Date.now()+i, name:\`Người chơi ${i+1}\`, balance:0});
+state.players.push({id: Date.now()+i, name:`Người chơi ${i+1}`, balance:0});
 }
 }
 save(); renderPlayers(); updateHeader();
-showToast(\`Cập nhật ${n} người!\`);
+showToast(`Cập nhật ${n} người!`);
 }
 function editPlayerName(id, current) {
 const name = prompt("Tên mới:", current);
@@ -572,12 +572,12 @@ const pct = s.total>0?Math.round(s.wins/s.total*100):0;
 const matchHistory = state.history.filter(l=>l.changes.some(c=>c.playerId===pid));
 let rows = matchHistory.map(log => {
 const c = log.changes.find(x=>x.playerId===pid);
-return \`<div style="display:flex;justify-content:space-between;font-size:11px;padding:5px 8px;background:#07111f;border-radius:6px">
+return `<div style="display:flex;justify-content:space-between;font-size:11px;padding:5px 8px;background:#07111f;border-radius:6px">
 <span style="color:#6a8aaa;flex:1">${escHtml(log.matchLabel)}</span>
 <span style="color:${c.delta>0?"#4ade80":"#f87171"};font-weight:700">${fmtVND(c.delta)}</span>
-</div>\`;
-}).join("") || \`<div style="color:#3a5a7a;font-size:12px;text-align:center;padding:8px">Chưa có trận nào</div>\`;
-document.getElementById("stats-modal-inner").innerHTML = \`
+</div>`;
+}).join("") || `<div style="color:#3a5a7a;font-size:12px;text-align:center;padding:8px">Chưa có trận nào</div>`;
+document.getElementById("stats-modal-inner").innerHTML = `
 <div style="font-size:16px;font-weight:800;color:#fff">${escHtml(p.name)}</div>
 <div style="font-size:11px;color:#5a8ab4;margin-bottom:18px">Thống kê cá nhân</div>
 <div class="stat-grid">
@@ -590,32 +590,32 @@ document.getElementById("stats-modal-inner").innerHTML = \`
 <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span style="color:#6a8aaa">Tỉ lệ thắng</span><span style="color:#4ade80;font-weight:700">${pct}%</span></div>
 <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#6a8aaa">Số dư</span><span style="color:${p.balance>=0?"#4ade80":"#f87171"};font-weight:700">${fmtVND(p.balance)}</span></div>
 </div>
-${s.total>0?\`<div class="wdl-bar" style="margin-bottom:4px"><div style="width:${s.wins/s.total*100}%;background:#4ade80"></div><div style="width:${s.draws/s.total*100}%;background:#fbbf24"></div><div style="width:${s.losses/s.total*100}%;background:#f87171"></div></div>
-<div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:14px"><span style="color:#4ade80">W ${s.wins}</span><span style="color:#fbbf24">D ${s.draws}</span><span style="color:#f87171">L ${s.losses}</span></div>\`:""}
+${s.total>0?`<div class="wdl-bar" style="margin-bottom:4px"><div style="width:${s.wins/s.total*100}%;background:#4ade80"></div><div style="width:${s.draws/s.total*100}%;background:#fbbf24"></div><div style="width:${s.losses/s.total*100}%;background:#f87171"></div></div>
+<div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:14px"><span style="color:#4ade80">W ${s.wins}</span><span style="color:#fbbf24">D ${s.draws}</span><span style="color:#f87171">L ${s.losses}</span></div>`:""}
 <div style="font-size:11px;color:#5a8ab4;font-weight:600;margin-bottom:8px">Lịch sử trận</div>
 <div style="max-height:160px;overflow-y:auto;display:grid;gap:3px">${rows}</div>
-<button class="btn-secondary" style="width:100%;margin-top:14px" onclick="closeStatsModal()">Đóng</button>\`;
+<button class="btn-secondary" style="width:100%;margin-top:14px" onclick="closeStatsModal()">Đóng</button>`;
 document.getElementById("stats-modal").style.display = "flex";
 }
 // ---- HISTORY ----
 function renderHistory() {
 const el = document.getElementById("tab-history");
-if (!state.history.length) { el.innerHTML=\`<div style="text-align:center;padding:50px;color:#2a4a6a;font-size:14px">Chưa có trận nào được thanh toán</div>\`; return; }
+if (!state.history.length) { el.innerHTML=`<div style="text-align:center;padding:50px;color:#2a4a6a;font-size:14px">Chưa có trận nào được thanh toán</div>`; return; }
 let html = "";
 state.history.forEach(log => {
-const rLabel = log.result==="draw" ? "🤝 Hòa" : log.result==="home" ? \`${flag(log.homeTeam)} Đội nhà thắng\` : \`${flag(log.awayTeam)} Đội khách thắng\`;
+const rLabel = log.result==="draw" ? "🤝 Hòa" : log.result==="home" ? `${flag(log.homeTeam)} Đội nhà thắng` : `${flag(log.awayTeam)} Đội khách thắng`;
 const rBg = log.result==="draw" ? "#2e2510" : "#0f2e1a";
 const rCol = log.result==="draw" ? "#fbbf24" : "#4ade80";
 const rBorder = log.result==="draw" ? "#7a6020" : "#2a7a4e";
-const rows = log.changes.map(c=>\`<div class="hc-row"><span style="color:#5a7a9a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(c.playerName)}</span><span style="color:${c.delta>0?"#4ade80":"#f87171"};font-weight:700;margin-left:4px">${fmtVND(c.delta)}</span></div>\`).join("");
-html += \`<div class="history-card">
+const rows = log.changes.map(c=>`<div class="hc-row"><span style="color:#5a7a9a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(c.playerName)}</span><span style="color:${c.delta>0?"#4ade80":"#f87171"};font-weight:700;margin-left:4px">${fmtVND(c.delta)}</span></div>`).join("");
+html += `<div class="history-card">
 <div style="display:flex;justify-content:space-between;margin-bottom:8px">
 <div style="font-size:14px;font-weight:700;color:#e0eaf6">${escHtml(log.matchLabel)}</div>
 <div style="font-size:11px;color:#4a7aaa">${log.date}</div>
 </div>
 <span style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;margin-bottom:10px;background:${rBg};color:${rCol};border:1px solid ${rBorder}">${rLabel}</span>
 <div class="history-changes">${rows}</div>
-</div>\`;
+</div>`;
 });
 el.innerHTML = html;
 }
@@ -650,7 +650,7 @@ const toastColors = {ok:"#1a7a3a", err:"#c0392b", info:"#1a5a9e", warn:"#8a6a00"
 function showToast(msg, type="ok") {
 const el = document.getElementById("toast");
 el.textContent = msg;
-el.style.background = toastColors\[type\]||toastColors.ok;
+el.style.background = toastColors[type]||toastColors.ok;
 el.style.display = "";
 el.style.opacity = "1";
 clearTimeout(_toastTimer);
@@ -662,6 +662,8 @@ function escHtml(s) { return String(s).replace(/&/g,"&").replace(/</g,"<").repla
 // INIT
 // ============================================================
 load();
+// Show fallback matches immediately so page isn't blank while API loads
+if (!state.matches.length) state.matches = FALLBACK_MATCHES;
 renderAll();
 fetchMatches();
 </script>
